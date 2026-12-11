@@ -3,14 +3,14 @@ services:
     build: .
     container_name: akkedha_app
     ports:
-      - "3000:3000"
+      - "${PORT:-3000}:3000"
     env_file:
       - .env
     environment:
       NODE_ENV: production
       PORT: 3000
-      DATABASE_URL: postgresql://akkedha:akkedha_pass@postgres:5432/akkedha
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
     depends_on:
       postgres:
         condition: service_healthy
@@ -24,15 +24,15 @@ services:
     image: postgres:16-alpine
     container_name: akkedha_postgres
     environment:
-      POSTGRES_USER: akkedha
-      POSTGRES_PASSWORD: akkedha_pass
-      POSTGRES_DB: akkedha
+      POSTGRES_USER: ${POSTGRES_USER:-akkedha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-akkedha}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U akkedha -d akkedha"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-akkedha} -d ${POSTGRES_DB:-akkedha}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -41,7 +41,7 @@ services:
     image: redis:7-alpine
     container_name: akkedha_redis
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
