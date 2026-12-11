@@ -1,0 +1,246 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  OWNER
+  MANAGER
+  AGENT
+}
+
+enum OrderStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  CANCELLED
+  NEEDS_CALL
+}
+
+enum MessageDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum MessageDeliveryStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum ReminderJobStatus {
+  SCHEDULED
+  SENT
+  CANCELLED_ON_REPLY
+  CANCELLED_ON_STATUS
+  SKIPPED_MAX_REACHED
+}
+
+enum StorePlatform {
+  MANUAL
+  SHOPIFY
+  SALLA
+  WOOCOMMERCE
+  CUSTOM_WEBHOOK
+}
+
+model Merchant {
+  id                    String             @id @default(cuid())
+  name                  String
+  ownerName             String
+  email                 String             @unique
+  phone                 String
+  city                  String
+  licenseType           String             @default("ONE_TIME_OWNED")
+  returnShippingCostTnd Float              @default(8)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  stores                Store[]
+  users                 User[]
+  customers             Customer[]
+  orders                Order[]
+  messages              WhatsAppMessage[]
+  templates             WhatsAppTemplate[]
+  reminderJobs          ReminderJob[]
+  dailyReports          ReportDaily[]
+}
+
+model Store {
+  id                      String        @id @default(cuid())
+  merchantId              String
+  merchant                Merchant      @relation(fields: [merchantId], references: [id])
+  name                    String
+  logoUrl                 String?
+  whatsappPhone           String
+  whatsappPhoneNumberId   String?
+  city                    String
+  platform                StorePlatform @default(MANUAL)
+  webhookSecret           String
+  reminder2DelayMinutes   Int           @default(120)
+  reminder3DelayMinutes   Int           @default(1440)
+  maxConfirmationMessages Int           @default(3)
+  stopReminderOnReply     Boolean       @default(true)
+  deletedAt               DateTime?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  orders                  Order[]
+}
+
+model User {
+  id           String    @id @default(cuid())
+  merchantId   String
+  merchant     Merchant  @relation(fields: [merchantId], references: [id])
+  name         String
+  email        String    @unique
+  passwordHash String
+  passwordSalt String
+  role         UserRole  @default(AGENT)
+  active       Boolean   @default(true)
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Customer {
+  id                     String            @id @default(cuid())
+  merchantId             String
+  merchant               Merchant          @relation(fields: [merchantId], references: [id])
+  name                   String
+  phone                  String
+  city                   String
+  address                String
+  totalOrders            Int               @default(0)
+  confirmedOrders        Int               @default(0)
+  cancelledOrders        Int               @default(0)
+  pendingOrders          Int               @default(0)
+  confirmationRate       Float             @default(0)
+  cancellationRate       Float             @default(0)
+  isHighCancellationRisk Boolean           @default(false)
+  deletedAt              DateTime?
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+
+  orders                 Order[]
+  messages               WhatsAppMessage[]
+  reminderJobs           ReminderJob[]
+
+  @@unique([merchantId, phone])
+}
+
+model Order {
+  id                       String               @id @default(cuid())
+  merchantId               String
+  merchant                 Merchant             @relation(fields: [merchantId], references: [id])
+  storeId                  String
+  store                    Store                @relation(fields: [storeId], references: [id])
+  customerId               String
+  customer                 Customer             @relation(fields: [customerId], references: [id])
+  orderCode                String               @unique
+  productName              String
+  totalAmountTnd           Float
+  shippingCostSavedTnd     Float                @default(0)
+  city                     String
+  address                  String
+  merchantNotes            String               @default("")
+  source                   StorePlatform        @default(MANUAL)
+  status                   OrderStatus          @default(PENDING_CONFIRMATION)
+  confirmationMessagesSent Int                  @default(0)
+  customerReplied          Boolean              @default(false)
+  confirmedAt              DateTime?
+  cancelledAt              DateTime?
+  deletedAt                DateTime?
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+
+  history                  OrderStatusHistory[]
+  messages                 WhatsAppMessage[]
+  reminderJobs             ReminderJob[]
+}
+
+model OrderStatusHistory {
+  id         String       @id @default(cuid())
+  orderId    String
+  order      Order        @relation(fields: [orderId], references: [id])
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  reason     String
+  actorType  String
+  actorName  String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+}
+
+model WhatsAppMessage {
+  id                String                @id @default(cuid())
+  merchantId        String
+  merchant          Merchant              @relation(fields: [merchantId], references: [id])
+  orderId           String
+  order             Order                 @relation(fields: [orderId], references: [id])
+  customerId        String
+  customer          Customer              @relation(fields: [customerId], references: [id])
+  direction         MessageDirection
+  body              String
+  templateStep      Int?
+  deliveryStatus    MessageDeliveryStatus @default(SENT)
+  externalMessageId String?
+  detectedIntent    OrderStatus?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+}
+
+model WhatsAppTemplate {
+  id              String    @id @default(cuid())
+  merchantId      String
+  merchant        Merchant  @relation(fields: [merchantId], references: [id])
+  step            Int
+  title           String
+  bodyDarija      String
+  previewTestedAt DateTime?
+  lastTestPhone   String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([merchantId, step])
+}
+
+model ReminderJob {
+  id           String            @id @default(cuid())
+  merchantId   String
+  merchant     Merchant          @relation(fields: [merchantId], references: [id])
+  orderId      String
+  order        Order             @relation(fields: [orderId], references: [id])
+  customerId   String
+  customer     Customer          @relation(fields: [customerId], references: [id])
+  step         Int
+  scheduledFor DateTime
+  executedAt   DateTime?
+  status       ReminderJobStatus @default(SCHEDULED)
+  note         String            @default("")
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+}
+
+model ReportDaily {
+  id                    String   @id @default(cuid())
+  merchantId            String
+  merchant              Merchant @relation(fields: [merchantId], references: [id])
+  date                  String
+  dayLabelAr            String
+  confirmedCount        Int      @default(0)
+  cancelledCount        Int      @default(0)
+  pendingCount          Int      @default(0)
+  needsCallCount        Int      @default(0)
+  savedAmountTnd        Float    @default(0)
+  highCancellationAlert Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@unique([merchantId, date])
+}

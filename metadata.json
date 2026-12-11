@@ -1,0 +1,6 @@
+{
+  "name": "AKKEDHA | أكدها — تأكيد طلبات الدفع عند الاستلام",
+  "description": "نظام متكامل لتأكيد طلبات الدفع عند الاستلام (COD) في تونس عبر واتساب قبل الشحن، لتقليل المرتجعات وحماية أرباح التاجر.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
