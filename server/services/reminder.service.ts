@@ -121,6 +121,16 @@ export async function sendConfirmationStepMessage(
     updatedAt: now,
   });
 
+  console.info(JSON.stringify({
+    event: 'whatsapp.confirmation.dispatch',
+    orderId: order.id,
+    step,
+    mode: dispatchResult.mode,
+    deliveryStatus: dispatchResult.deliveryStatus,
+    externalMessageId: dispatchResult.externalMessageId,
+    timestamp: now,
+  }));
+
   return { sent: true, message };
 }
 
@@ -174,6 +184,7 @@ export async function processDueReminderJobs(): Promise<number> {
   const db = getDb();
   const nowIso = new Date().toISOString();
   let processed = 0;
+  let dirty = false;
 
   for (const job of db.reminderJobs) {
     if (job.status !== ReminderJobStatus.SCHEDULED) continue;
@@ -183,6 +194,7 @@ export async function processDueReminderJobs(): Promise<number> {
     if (!order) {
       job.status = ReminderJobStatus.CANCELLED_ON_STATUS;
       job.updatedAt = nowIso;
+      dirty = true;
       continue;
     }
 
@@ -190,6 +202,7 @@ export async function processDueReminderJobs(): Promise<number> {
       job.status = ReminderJobStatus.CANCELLED_ON_REPLY;
       job.note = 'تم الإيقاف تلقائياً بعد رد الزبون';
       job.updatedAt = nowIso;
+      dirty = true;
       continue;
     }
 
@@ -197,6 +210,7 @@ export async function processDueReminderJobs(): Promise<number> {
       job.status = ReminderJobStatus.SKIPPED_MAX_REACHED;
       job.note = 'تم بلوغ الحد الأقصى (3 رسائل تأكيد)';
       job.updatedAt = nowIso;
+      dirty = true;
       continue;
     }
 
@@ -204,6 +218,7 @@ export async function processDueReminderJobs(): Promise<number> {
       job.status = ReminderJobStatus.CANCELLED_ON_STATUS;
       job.note = 'تغيرت حالة الطلب قبل موعد التذكير';
       job.updatedAt = nowIso;
+      dirty = true;
       continue;
     }
 
@@ -218,9 +233,20 @@ export async function processDueReminderJobs(): Promise<number> {
       job.note = res.reason || 'تم التخطي';
       job.updatedAt = nowIso;
     }
+    dirty = true;
+
+    console.info(JSON.stringify({
+      event: 'whatsapp.reminder.job',
+      orderId: order.id,
+      reminderJobId: job.id,
+      step: job.step,
+      status: job.status,
+      timestamp: nowIso,
+    }));
   }
 
-  if (processed > 0) {
+  // Persist all job transitions, including cancellations/skips when no message was sent.
+  if (dirty) {
     saveDb(db);
   }
   return processed;
